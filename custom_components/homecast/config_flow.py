@@ -27,6 +27,7 @@ from .const import (
     CONF_MODE,
     CONF_OAUTH_AUTHORIZE_URL,
     CONF_OAUTH_TOKEN_URL,
+    CONF_WS_PORT,
     DOMAIN,
     MODE_CLOUD,
     MODE_COMMUNITY,
@@ -38,6 +39,24 @@ _LOGGER = logging.getLogger(__name__)
 _REDIRECT_URI = "https://my.home-assistant.io/redirect/oauth"
 
 
+def _ws_port(value: object) -> int | None:
+    """Treat malformed or legacy TXT records as an unreported port."""
+    if isinstance(value, bytes):
+        value = value.decode("ascii", errors="replace")
+    if not isinstance(value, str) or not 1 <= len(value) <= 5:
+        return None
+    if not value.isascii() or not value.isdecimal():
+        return None
+    port = int(value)
+    return port if 1 <= port <= 65535 else None
+
+
+def _discovered_origin(host: str, port: int) -> str:
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    return f"http://{host}:{port}"
+
+
 class HomecastFlowHandler(AbstractOAuth2FlowHandler, domain=DOMAIN):
     """Handle a config flow for Homecast."""
 
@@ -47,6 +66,7 @@ class HomecastFlowHandler(AbstractOAuth2FlowHandler, domain=DOMAIN):
         """Initialize the flow handler."""
         super().__init__()
         self._community_data: dict[str, Any] | None = None
+        self._discovered_ws_port: int | None = None
         self._discovered_url: str | None = None
 
     @property
@@ -113,8 +133,11 @@ class HomecastFlowHandler(AbstractOAuth2FlowHandler, domain=DOMAIN):
         await self.async_set_unique_id(f"community:{instance_id}")
         host = discovery_info.host
         port = discovery_info.port or 5656
-        api_url = f"http://{host}:{port}"
-        self._abort_if_unique_id_configured(updates={CONF_API_URL: api_url})
+        api_url = _discovered_origin(host, port)
+        self._discovered_ws_port = _ws_port(properties.get("ws"))
+        self._abort_if_unique_id_configured(
+            updates={CONF_API_URL: api_url, CONF_WS_PORT: self._discovered_ws_port}
+        )
 
         self._discovered_url = api_url
         self.context["title_placeholders"] = {
@@ -173,6 +196,9 @@ class HomecastFlowHandler(AbstractOAuth2FlowHandler, domain=DOMAIN):
                     CONF_OAUTH_AUTHORIZE_URL: f"{api_url}/oauth/authorize",
                     CONF_OAUTH_TOKEN_URL: f"{api_url}/oauth/token",
                 }
+
+                if api_url == self._discovered_url and self._discovered_ws_port:
+                    self._community_data[CONF_WS_PORT] = self._discovered_ws_port
 
                 # Kick off the OAuth flow against the community server
                 return await self.async_step_pick_implementation()

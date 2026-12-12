@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable, Coroutine
 from datetime import timedelta
 import logging
@@ -115,7 +116,9 @@ class HomecastCoordinator(DataUpdateCoordinator[HomecastState]):
         self._refresh_token = refresh_token
         self._ws = ws
         self._current_token: str | None = initial_token
-        self._uuid_to_device: dict[str, str] = {}
+        self._broadcast_refresh: asyncio.Task | None = None
+        self._refresh_pending = False
+        self._uuid_to_device: dict[str, str | None] = {}
 
     async def async_setup_websocket(self) -> None:
         """Set up the WebSocket connection for push updates."""
@@ -152,15 +155,28 @@ class HomecastCoordinator(DataUpdateCoordinator[HomecastState]):
         self._uuid_to_device.clear()
         for unique_id, device in self.data.devices.items():
             # accessory_key is like "ceiling_light_c3d4" — last 4 chars are UUID suffix
-            acc_suffix = device.accessory_key[-4:]
-            home_suffix = device.home_key[-4:]
+            acc_suffix = device.accessory_key[-4:].lower()
+            home_suffix = device.home_key[-4:].lower()
             key = f"{home_suffix}:{acc_suffix}"
-            self._uuid_to_device[key] = unique_id
+            self._uuid_to_device[key] = None if key in self._uuid_to_device else unique_id
 
     def _resolve_device_key(self, home_id: str, accessory_id: str) -> str | None:
         """Resolve a broadcast's homeId + accessoryId to a device unique_id."""
         key = f"{home_id[-4:].lower()}:{accessory_id[-4:].lower()}"
         return self._uuid_to_device.get(key)
+
+    def _queue_refresh(self) -> None:
+        """Combine bursts, retaining a trailing refresh for events during a fetch."""
+        self._refresh_pending = True
+        if self._broadcast_refresh is None or self._broadcast_refresh.done():
+            self._broadcast_refresh = self.hass.async_create_task(self._refresh_broadcasts())
+
+    async def _refresh_broadcasts(self) -> None:
+        # HA starts tasks eagerly. Collect the current event-loop turn first.
+        await asyncio.sleep(0)
+        while self._refresh_pending:
+            self._refresh_pending = False
+            await self.async_request_refresh()
 
     def _on_ws_message(self, message: dict[str, Any]) -> None:
         """Handle an incoming WebSocket broadcast message."""
@@ -197,14 +213,14 @@ class HomecastCoordinator(DataUpdateCoordinator[HomecastState]):
             )
             # Group toggles also change all member accessories — full refresh
             # to pick up their new states
-            self.hass.async_create_task(self.async_request_refresh())
+            self._queue_refresh()
         elif msg_type == "reachability_update":
-            self.hass.async_create_task(self.async_request_refresh())
+            self._queue_refresh()
         elif msg_type == "relay_status_update":
             # Both ways: a relay going offline takes its homes' accessories
             # with it, and one coming back has to bring them back — otherwise
             # they stayed unavailable until the next five-minute poll.
-            self.hass.async_create_task(self.async_request_refresh())
+            self._queue_refresh()
 
     def _apply_state_update(
         self,
@@ -222,6 +238,8 @@ class HomecastCoordinator(DataUpdateCoordinator[HomecastState]):
 
         device_key = self._resolve_device_key(home_id, entity_id)
         if not device_key:
+            if f"{home_id[-4:].lower()}:{entity_id[-4:].lower()}" in self._uuid_to_device:
+                self._queue_refresh()
             return None
 
         device = self.data.devices.get(device_key)
@@ -246,8 +264,8 @@ class HomecastCoordinator(DataUpdateCoordinator[HomecastState]):
         except HomecastConnectionError as err:
             raise UpdateFailed(f"Error communicating with Homecast: {err}") from err
 
-        # Re-subscribe if new homes appeared
-        if self._ws and self._ws.connected and state.homes:
+        # Keep reconnect subscriptions current even if a home disappears offline.
+        if self._ws and self.data is not None:
             old_homes = set(self.data.homes.keys()) if self.data else set()
             new_homes = set(state.homes.keys())
             if new_homes != old_homes:
@@ -276,6 +294,9 @@ class HomecastCoordinator(DataUpdateCoordinator[HomecastState]):
 
     async def async_shutdown(self) -> None:
         """Disconnect WebSocket on shutdown."""
-        await super().async_shutdown()
         if self._ws:
             await self._ws.disconnect()
+        if self._broadcast_refresh and not self._broadcast_refresh.done():
+            self._broadcast_refresh.cancel()
+            await asyncio.gather(self._broadcast_refresh, return_exceptions=True)
+        await super().async_shutdown()
