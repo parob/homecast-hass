@@ -44,6 +44,9 @@ CHAR_TO_STATE_KEY: dict[str, str] = {
     "target_temperature": "target_temp",
     "lock_current_state": "locked",
     "lock_target_state": "lock_target",
+    "current_door_state": "door_state",
+    "target_door_state": "door_target",
+    "obstruction_detected": "obstruction",
     "security_system_current_state": "alarm_state",
     "security_system_target_state": "alarm_target",
     "motion_detected": "motion",
@@ -63,10 +66,12 @@ CHAR_TO_STATE_KEY: dict[str, str] = {
 _ENUM_WORDS: dict[str, dict[int, str]] = {
     "alarm_state": {0: "home", 1: "away", 2: "night", 3: "off", 4: "triggered"},
     "alarm_target": {0: "home", 1: "away", 2: "night", 3: "off"},
+    "door_state": {0: "open", 1: "closed", 2: "opening", 3: "closing", 4: "stopped"},
+    "door_target": {0: "open", 1: "closed"},
     "hvac_state": {0: "inactive", 1: "idle", 2: "heating", 3: "cooling"},
     "hvac_mode": {0: "auto", 1: "heat", 2: "cool"},
 }
-_BOOLEANS = {"on", "active", "motion", "mute", "low_battery"}
+_BOOLEANS = {"on", "active", "motion", "mute", "low_battery", "obstruction"}
 
 
 def state_key_for(char_type: str, state: dict[str, Any]) -> str | None:

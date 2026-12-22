@@ -39,6 +39,7 @@ FAN = f"{HOME}.living_room_4b2d.ceiling_fan_f00d"
 CONTACT = f"{HOME}.living_room_4b2d.front_door_sensor_91ae"
 HUE_MOTION = f"{HOME}.garden_6055.hue_outdoor_motion_sensor_6d19"
 OCCUPANCY = f"{HOME}.bathroom_1_3110.bathroom_1_motion_sensor_893f"
+GARAGE = f"{HOME}.garage_77aa.garage_door_d00d"
 LOCK = f"{HOME}.front_door_19b2.aqara_smart_lock_u200_21de"
 
 
@@ -78,6 +79,35 @@ async def test_blind_is_a_controllable_cover(hass, setup_homecast) -> None:
     assert sent(client) == {"target": 25}
     await call(hass, "cover", "close_cover", entity_id)
     assert sent(client) == {"target": 0}
+
+
+async def test_garage_door_opens_closes_and_follows_the_door(hass, setup_homecast) -> None:
+    client = await setup_homecast("state_current.json")
+    entity_id = eid(hass, "cover", GARAGE)
+    state = hass.states.get(entity_id)
+    assert state.state == "closed"
+    assert state.attributes["device_class"] == "garage"
+    assert state.attributes[ATTR_SUPPORTED_FEATURES] == (
+        CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE
+    )
+
+    await call(hass, "cover", "open_cover", entity_id)
+    assert sent(client) == {"door_target": "open"}
+    await call(hass, "cover", "close_cover", entity_id)
+    assert sent(client) == {"door_target": "closed"}
+
+    # HomeKit's numbers, as a live update carries them: 0 is open.
+    coordinator = client.entry.runtime_data.coordinator
+    for value, expected in ((2, "opening"), (0, "open"), (3, "closing"), (1, "closed"), (4, "open")):
+        coordinator._on_ws_message({
+            "type": "characteristic_update",
+            "homeId": "A1B2C3D4-0000-5000-8000-00000000BCAB",
+            "accessoryId": "00000000-0000-0000-0000-00000000d00d",
+            "characteristicType": "current_door_state",
+            "value": value,
+        })
+        await hass.async_block_till_done()
+        assert hass.states.get(entity_id).state == expected
 
 
 async def test_air_conditioner_modes_setpoint_and_swing(hass, setup_homecast) -> None:

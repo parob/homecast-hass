@@ -1,4 +1,4 @@
-"""Cover platform for Homecast (blinds, window coverings)."""
+"""Cover platform for Homecast (blinds, window coverings, garage doors)."""
 
 from __future__ import annotations
 
@@ -29,11 +29,13 @@ async def async_setup_entry(
     """Set up Homecast covers."""
     coordinator = entry.runtime_data.coordinator
 
-    entities = []
+    entities: list[CoverEntity] = []
     if coordinator.data:
         for device in coordinator.data.devices.values():
             if device.device_type == "blind":
                 entities.append(HomecastCover(coordinator, device))
+            elif device.device_type == "garage":
+                entities.append(HomecastGarageDoor(coordinator, device))
     async_add_entities(entities)
 
 
@@ -87,3 +89,36 @@ class HomecastCover(HomecastEntity, CoverEntity):
 
     async def async_close_cover(self, **kwargs: Any) -> None:
         await self._async_set_state({"target": 0})
+
+
+class HomecastGarageDoor(HomecastEntity, CoverEntity):
+    """Represents a Homecast garage door: open or closed, with nothing between."""
+
+    _attr_name = None
+    _attr_device_class = CoverDeviceClass.GARAGE
+
+    @property
+    def supported_features(self) -> CoverEntityFeature:
+        if self.settable("door_target"):
+            return CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE
+        return CoverEntityFeature(0)
+
+    @property
+    def is_closed(self) -> bool | None:
+        # Only what the door says it is doing, never what it was told to do.
+        state = self.state_value("door_state")
+        return None if state is None else state == "closed"
+
+    @property
+    def is_opening(self) -> bool:
+        return self.state_value("door_state") == "opening"
+
+    @property
+    def is_closing(self) -> bool:
+        return self.state_value("door_state") == "closing"
+
+    async def async_open_cover(self, **kwargs: Any) -> None:
+        await self._async_set_state({"door_target": "open"})
+
+    async def async_close_cover(self, **kwargs: Any) -> None:
+        await self._async_set_state({"door_target": "closed"})
