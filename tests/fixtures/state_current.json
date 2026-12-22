@@ -23,6 +23,16 @@
     "bathroom_1_3110": {
       "bathroom_1_motion_sensor_893f": {"type": "temperature", "current_ambient_light_level": 0.0001, "current_temp": 24.8, "occupancy_detected": 1, "name": "my_home_bcab.bathroom_1_3110.bathroom_1_motion_sensor_893f"}
     },
+    "garage_77aa": {
+      "garage_door_d00d": {
+        "type": "garage",
+        "door_state": "closed",
+        "door_target": "closed",
+        "obstruction": false,
+        "_settable": ["door_target"],
+        "name": "my_home_bcab.garage_77aa.garage_door_d00d"
+      }
+    },
     "front_door_19b2": {
       "aqara_smart_lock_u200_21de": {"type": "lock", "locked": true, "lock_target": true, "battery": 64, "low_battery": false, "_settable": ["lock_target"], "name": "my_home_bcab.front_door_19b2.aqara_smart_lock_u200_21de"}
     },

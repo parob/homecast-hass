@@ -65,6 +65,7 @@ No manual OAuth client registration is needed — the integration registers itse
 | Thermostat | Climate | The modes the thermostat supports (off/heat/cool/auto), target temperature, current temperature, heating/cooling action |
 | Lock | Lock | Lock / unlock |
 | Window Covering | Cover (blind) | Position 0–100 %, open/close, opening/closing |
+| Garage Door | Cover (garage) | Open / close, opening/closing |
 | Fan and Fan v2 | Fan | On/off, speed percentage |
 | Security System | Alarm control panel | Arm home/away/night (whichever the system supports), disarm |
 | Motion Sensor | Binary sensor (motion) | Motion detected |
