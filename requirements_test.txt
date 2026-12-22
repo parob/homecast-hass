@@ -1,2 +1,5 @@
 pytest-homeassistant-custom-component
 pyhomecast==0.3.0
+# Home Assistant asks for this without a version, and 10.0 dropped a function its
+# test fixtures patch. Remove once the package above asks for a newer one.
+habluetooth==9.0.0
