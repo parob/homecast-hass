@@ -5,6 +5,7 @@ DOMAIN = "homecast"
 API_BASE_URL = "https://api.homecast.cloud"
 OAUTH_AUTHORIZE_URL = f"{API_BASE_URL}/oauth/authorize"
 OAUTH_TOKEN_URL = f"{API_BASE_URL}/oauth/token"
+OAUTH_RESOURCE = f"{API_BASE_URL}/rest"
 
 SCOPES = "read write"
 

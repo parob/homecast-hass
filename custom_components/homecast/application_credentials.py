@@ -14,7 +14,7 @@ from homeassistant.helpers.config_entry_oauth2_flow import (
     LocalOAuth2ImplementationWithPkce,
 )
 
-from .const import OAUTH_AUTHORIZE_URL, OAUTH_TOKEN_URL, SCOPES
+from .const import OAUTH_AUTHORIZE_URL, OAUTH_RESOURCE, OAUTH_TOKEN_URL, SCOPES
 
 # Context variable for dynamic OAuth server URLs (community mode).
 # Set before calling into AbstractOAuth2FlowHandler so application_credentials
@@ -71,6 +71,10 @@ class HomecastOAuth2Implementation(LocalOAuth2ImplementationWithPkce):
     @property
     def extra_authorize_data(self) -> dict:
         """Extra data that needs to be appended to the authorize url."""
-        return super().extra_authorize_data | {
-            "scope": SCOPES,
-        }
+        data = super().extra_authorize_data | {"scope": SCOPES}
+        if self.authorize_url == OAUTH_AUTHORIZE_URL:
+            # Homecast Cloud issues a token for one API. Without this it is for
+            # the assistant one, and every REST call is refused. A Community
+            # relay has a single API and needs nothing.
+            data["resource"] = OAUTH_RESOURCE
+        return data
